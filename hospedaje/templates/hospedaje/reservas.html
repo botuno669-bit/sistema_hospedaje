@@ -1,0 +1,206 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Reservas{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4><i class="bi bi-calendar-check me-2"></i>Reservas</h4>
+  <button class="btn btn-dark btn-sm" onclick="abrirModal()">
+    <i class="bi bi-plus-lg me-1"></i>Nueva Reserva
+  </button>
+</div>
+
+<div id="alerta-auth" class="alert alert-warning d-none">
+  <i class="bi bi-exclamation-triangle me-2"></i>Debes <a href="/login/">iniciar sesión</a> para crear reservas.
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Huésped</th><th>Habitación</th><th>Entrada</th><th>Salida</th><th>Estado</th><th>Total</th><th class="text-center">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-reservas"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="modalReserva" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-titulo">Reserva</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="r-id">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Huésped</label>
+            <select class="form-select" id="r-huesped"></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Habitación</label>
+            <select class="form-select" id="r-habitacion"></select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Fecha de entrada</label>
+            <input type="date" class="form-control" id="r-entrada" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Fecha de salida</label>
+            <input type="date" class="form-control" id="r-salida" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Estado</label>
+            <select class="form-select" id="r-estado">
+              <option value="pendiente">Pendiente</option>
+              <option value="confirmada">Confirmada</option>
+              <option value="cancelada">Cancelada</option>
+              <option value="completada">Completada</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Notas</label>
+            <textarea class="form-control" id="r-notas" rows="2"></textarea>
+          </div>
+        </div>
+        <!-- Resumen de total -->
+        <div id="resumen-total" class="alert alert-info mt-3 d-none">
+          <i class="bi bi-calculator me-2"></i><span id="texto-total"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-dark btn-sm" onclick="guardarReserva()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const modal = new bootstrap.Modal(document.getElementById('modalReserva'));
+  const estadoBadge = { pendiente: 'warning', confirmada: 'success', cancelada: 'danger', completada: 'secondary' };
+
+  if (!getToken()) document.getElementById('alerta-auth').classList.remove('d-none');
+
+  async function cargarReservas() {
+    const res = await fetch(API + '/reservas/', { headers: authHeaders() });
+    const data = await res.json();
+    const tbody = document.getElementById('tabla-reservas');
+    tbody.innerHTML = '';
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No hay reservas registradas.</td></tr>';
+      return;
+    }
+    // Cargar huéspedes y habitaciones para mostrar nombres
+    const [huespedes, habitaciones] = await Promise.all([
+      fetch(API + '/huespedes/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/habitaciones/', { headers: authHeaders() }).then(r => r.json())
+    ]);
+    const mapH = Object.fromEntries(huespedes.map(h => [h.id, `${h.nombre} ${h.apellido}`]));
+    const mapHab = Object.fromEntries(habitaciones.map(h => [h.id, `Hab. ${h.numero} (${h.tipo})`]));
+
+    data.forEach(r => {
+      const badge = estadoBadge[r.estado] || 'dark';
+      tbody.innerHTML += `<tr>
+        <td>${mapH[r.huesped] || r.huesped}</td>
+        <td>${mapHab[r.habitacion] || r.habitacion}</td>
+        <td>${r.fecha_entrada}</td>
+        <td>${r.fecha_salida}</td>
+        <td><span class="badge bg-${badge}">${r.estado}</span></td>
+        <td>${r.total ? '$' + parseFloat(r.total).toLocaleString() : '-'}</td>
+        <td>
+          <div class="d-flex justify-content-center gap-2">
+            <button class="btn btn-light btn-sm rounded-circle shadow-sm" style="width: 32px; height: 32px;" onclick="editarReserva(${r.id})"><i class="bi bi-pencil" style="color: var(--accent-warm);"></i></button>
+            <button class="btn btn-light btn-sm rounded-circle shadow-sm" style="width: 32px; height: 32px;" onclick="eliminarReserva(${r.id})"><i class="bi bi-trash" style="color: #dc3545;"></i></button>
+          </div>
+        </td>
+      </tr>`;
+    });
+  }
+
+  async function abrirModal(r = null) {
+    if (!getToken()) { showToast('Debes iniciar sesión para crear reservas', 'warning'); return; }
+    document.getElementById('modal-titulo').textContent = r ? 'Editar Reserva' : 'Nueva Reserva';
+    document.getElementById('r-id').value = r ? r.id : '';
+    document.getElementById('r-entrada').value = r ? r.fecha_entrada : '';
+    document.getElementById('r-salida').value = r ? r.fecha_salida : '';
+    document.getElementById('r-estado').value = r ? r.estado : 'pendiente';
+    document.getElementById('r-notas').value = r ? r.notas : '';
+    document.getElementById('resumen-total').classList.add('d-none');
+
+    // Cargar selects
+    const [huespedes, habitaciones] = await Promise.all([
+      fetch(API + '/huespedes/', { headers: authHeaders() }).then(res => res.json()),
+      fetch(API + '/habitaciones/', { headers: authHeaders() }).then(res => res.json())
+    ]);
+    const selH = document.getElementById('r-huesped');
+    const selHab = document.getElementById('r-habitacion');
+    selH.innerHTML = huespedes.map(h => `<option value="${h.id}" ${r && r.huesped == h.id ? 'selected' : ''}>${h.nombre} ${h.apellido}</option>`).join('');
+    selHab.innerHTML = habitaciones.map(h => `<option value="${h.id}" data-precio="${h.precio_noche}" ${r && r.habitacion == h.id ? 'selected' : ''}>Hab. ${h.numero} - ${h.tipo} ($${parseFloat(h.precio_noche).toLocaleString()}/noche)</option>`).join('');
+
+    modal.show();
+    calcularTotal();
+  }
+
+  function calcularTotal() {
+    const entrada = document.getElementById('r-entrada').value;
+    const salida = document.getElementById('r-salida').value;
+    const selHab = document.getElementById('r-habitacion');
+    const precio = selHab.options[selHab.selectedIndex]?.dataset.precio;
+    if (entrada && salida && precio) {
+      const dias = Math.max(0, (new Date(salida) - new Date(entrada)) / 86400000);
+      const total = dias * parseFloat(precio);
+      document.getElementById('texto-total').textContent = `${dias} noche(s) × $${parseFloat(precio).toLocaleString()} = $${total.toLocaleString()}`;
+      document.getElementById('resumen-total').classList.remove('d-none');
+    }
+  }
+
+  document.getElementById('r-entrada').addEventListener('change', calcularTotal);
+  document.getElementById('r-salida').addEventListener('change', calcularTotal);
+  document.getElementById('r-habitacion').addEventListener('change', calcularTotal);
+
+  async function editarReserva(id) {
+    const res = await fetch(API + '/reservas/' + id + '/', { headers: authHeaders() });
+    abrirModal(await res.json());
+  }
+
+  async function guardarReserva() {
+    const id = document.getElementById('r-id').value;
+    const payload = {
+      huesped: document.getElementById('r-huesped').value,
+      habitacion: document.getElementById('r-habitacion').value,
+      fecha_entrada: document.getElementById('r-entrada').value,
+      fecha_salida: document.getElementById('r-salida').value,
+      estado: document.getElementById('r-estado').value,
+      notas: document.getElementById('r-notas').value
+    };
+    const url = id ? `${API}/reservas/${id}/` : `${API}/reservas/`;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(payload) });
+    if (res.ok) {
+      modal.hide();
+      showToast(id ? 'Reserva actualizada' : 'Reserva creada');
+      cargarReservas();
+    } else {
+      const err = await res.json();
+      const msg = typeof err === 'object' ? Object.values(err).flat().join(' | ') : JSON.stringify(err);
+      showToast(msg, 'danger');
+    }
+  }
+
+  async function eliminarReserva(id) {
+    if (!confirm('¿Eliminar esta reserva?')) return;
+    const res = await fetch(`${API}/reservas/${id}/`, { method: 'DELETE', headers: authHeaders() });
+    if (res.ok) { showToast('Reserva eliminada', 'warning'); cargarReservas(); }
+    else showToast('Error al eliminar', 'danger');
+  }
+
+  cargarReservas();
+</script>
+{% endblock %}

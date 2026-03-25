@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Sistema de Hospedaje{% endblock %}</title>
+  <!-- Google Fonts: Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <!-- Bootstrap & Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #121416;
+      --secondary: #4a5568;
+      --accent: #2d3436;
+      --bg-page: #f8fafc;
+      --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    }
+    body { 
+      background-color: var(--bg-page); 
+      font-family: 'Outfit', sans-serif;
+      color: #2d3436;
+      line-height: 1.6;
+    }
+    .navbar { 
+      background: var(--primary) !important; 
+      padding: 0.75rem 0;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    .navbar-brand { 
+      font-weight: 700; 
+      letter-spacing: -0.5px; 
+      font-size: 1.35rem; 
+      color: #ffffff !important; 
+    }
+    .nav-link { 
+      font-size: 0.9rem; 
+      font-weight: 400; 
+      color: rgba(255,255,255,0.8) !important;
+      transition: all 0.2s;
+    }
+    .nav-link:hover { color: #ffffff !important; }
+    
+    .card { 
+      border: none; 
+      border-radius: 12px; 
+      box-shadow: var(--card-shadow); 
+      background: white;
+    }
+    .card-header { 
+      border-radius: 12px 12px 0 0 !important; 
+      background: #ffffff !important;
+      color: var(--primary) !important;
+      border-bottom: 1px solid #edf2f7;
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding: 1.25rem;
+    }
+    
+    .btn-dark { 
+      background: var(--primary); 
+      border: none; 
+      border-radius: 8px; 
+      padding: 0.6rem 1.4rem; 
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .btn-dark:hover { background: #000000; }
+    
+    .table thead th { 
+      background-color: #f8fafc; 
+      color: #64748b; 
+      text-transform: uppercase; 
+      font-size: 0.65rem; 
+      font-weight: 700;
+      letter-spacing: 1px; 
+      padding: 1rem;
+      border-bottom: 2px solid #edf2f7;
+    }
+    .table td { padding: 1rem; font-size: 0.9rem; vertical-align: middle; }
+    
+    .badge { padding: 0.5em 0.8em; border-radius: 6px; font-weight: 600; font-size: 0.7rem; }
+    .badge-simple { background: #cbd5e1; color: #475569; }
+    .badge-doble { background: #e0f2fe; color: #0369a1; }
+    .badge-suite { background: #fef3c7; color: #92400e; }
+    
+    #toast-container { position: fixed; top: 1.5rem; right: 1.5rem; z-index: 9999; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand" href="/"><i class="bi bi-building me-2"></i>Hospedaje Tolima</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMenu">
+      <ul class="navbar-nav me-auto d-none" id="main-links">
+        <li class="nav-item"><a class="nav-link" href="/habitaciones/"><i class="bi bi-door-open me-1"></i>Habitaciones</a></li>
+        <li class="nav-item"><a class="nav-link" href="/huespedes/"><i class="bi bi-people me-1"></i>Huéspedes</a></li>
+        <li class="nav-item"><a class="nav-link" href="/reservas/"><i class="bi bi-calendar-check me-1"></i>Reservas</a></li>
+        <li class="nav-item"><a class="nav-link" href="/pagos/"><i class="bi bi-credit-card me-1"></i>Pagos</a></li>
+      </ul>
+      <div class="d-flex align-items-center gap-2" id="nav-auth">
+        <span class="text-light small" id="nav-username"></span>
+        <a href="/login/" class="btn btn-outline-light btn-sm" id="btn-login">Iniciar sesión</a>
+        <button class="btn btn-outline-danger btn-sm d-none" id="btn-logout" onclick="logout()">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  {% block content %}{% endblock %}
+</div>
+
+<div id="toast-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const API = '/api';
+
+  function getToken() { return localStorage.getItem('token'); }
+
+  function authHeaders() {
+    const t = getToken();
+    return t ? { 'Content-Type': 'application/json', 'Authorization': 'Token ' + t } : { 'Content-Type': 'application/json' };
+  }
+
+  function showToast(msg, type = 'success') {
+    const id = 'toast-' + Date.now();
+    const html = `<div id="${id}" class="toast align-items-center text-bg-${type} border-0 show mb-2" role="alert">
+      <div class="d-flex"><div class="toast-body">${msg}</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div></div>`;
+    document.getElementById('toast-container').insertAdjacentHTML('beforeend', html);
+    setTimeout(() => document.getElementById(id)?.remove(), 4000);
+  }
+
+  function updateNavAuth() {
+    const token = getToken();
+    const user = localStorage.getItem('username');
+    const isLoginPage = window.location.pathname === '/login/';
+    const isRegisterPage = window.location.pathname === '/register/';
+
+    document.getElementById('main-links').classList.toggle('d-none', !token);
+    document.getElementById('btn-login').classList.toggle('d-none', !!token || isLoginPage || isRegisterPage);
+    document.getElementById('btn-logout').classList.toggle('d-none', !token);
+    document.getElementById('nav-username').textContent = token ? ('Hola, ' + user) : '';
+  }
+
+  async function logout() {
+    const token = getToken();
+    if (token) {
+      await fetch(API + '/logout/', { method: 'POST', headers: authHeaders() });
+    }
+    localStorage.removeItem('token');
+    localStorage.removeItem('username');
+    updateNavAuth();
+    showToast('Sesión cerrada', 'secondary');
+    setTimeout(() => window.location.href = '/login/', 800);
+  }
+
+  // Protección de rutas: Si no hay token y no estoy en login/register, redirigir
+  const publicPages = ['/login/', '/register/'];
+  if (!getToken() && !publicPages.includes(window.location.pathname)) {
+    window.location.href = '/login/';
+  }
+
+  updateNavAuth();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

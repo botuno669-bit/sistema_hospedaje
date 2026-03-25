@@ -1,0 +1,118 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Inicio - Sistema de Hospedaje{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-5">
+  <div class="col-md-3">
+    <div class="card text-center p-4 border-0">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-circle mx-auto mb-3" style="width: 60px; height: 60px; background: #f1f5f9;">
+        <i class="bi bi-door-open fs-3" style="color: var(--secondary);"></i>
+      </div>
+      <h3 class="fw-bold mb-1" id="total-habitaciones">-</h3>
+      <p class="text-uppercase small fw-bold text-muted mb-0" style="letter-spacing: 1px;">Habitaciones</p>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card text-center p-4 border-0">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-circle mx-auto mb-3" style="width: 60px; height: 60px; background: #f1f5f9;">
+        <i class="bi bi-people fs-3" style="color: var(--secondary);"></i>
+      </div>
+      <h3 class="fw-bold mb-1" id="total-huespedes">-</h3>
+      <p class="text-uppercase small fw-bold text-muted mb-0" style="letter-spacing: 1px;">Huéspedes</p>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card text-center p-4 border-0">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-circle mx-auto mb-3" style="width: 60px; height: 60px; background: #f1f5f9;">
+        <i class="bi bi-calendar-check fs-3" style="color: var(--secondary);"></i>
+      </div>
+      <h3 class="fw-bold mb-1" id="total-reservas">-</h3>
+      <p class="text-uppercase small fw-bold text-muted mb-0" style="letter-spacing: 1px;">Reservas</p>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card text-center p-4 border-0">
+      <div class="d-inline-flex align-items-center justify-content-center rounded-circle mx-auto mb-3" style="width: 60px; height: 60px; background: #f1f5f9;">
+        <i class="bi bi-check-circle fs-3" style="color: var(--secondary);"></i>
+      </div>
+      <h3 class="fw-bold mb-1" id="hab-disponibles">-</h3>
+      <p class="text-uppercase small fw-bold text-muted mb-0" style="letter-spacing: 1px;">Disponibles</p>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header bg-dark text-white">
+        <i class="bi bi-calendar-check me-2"></i>Reservas recientes
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Huésped</th><th>Habitación</th><th>Entrada</th><th>Estado</th></tr></thead>
+          <tbody id="reservas-recientes"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header bg-dark text-white">
+        <i class="bi bi-door-open me-2"></i>Habitaciones disponibles
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Número</th><th>Tipo</th><th>Precio/noche</th></tr></thead>
+          <tbody id="hab-disponibles-lista"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const estadoBadge = { pendiente: 'warning', confirmada: 'success', cancelada: 'danger', completada: 'secondary' };
+
+  async function cargarDashboard() {
+    const [habitaciones, huespedes, reservas] = await Promise.all([
+      fetch(API + '/habitaciones/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/huespedes/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/reservas/', { headers: authHeaders() }).then(r => r.json())
+    ]);
+
+    document.getElementById('total-habitaciones').textContent = habitaciones.length;
+    document.getElementById('total-huespedes').textContent = huespedes.length;
+    document.getElementById('total-reservas').textContent = reservas.length;
+    document.getElementById('hab-disponibles').textContent = habitaciones.filter(h => h.disponible).length;
+
+    const mapH = Object.fromEntries(huespedes.map(h => [h.id, `${h.nombre} ${h.apellido}`]));
+    const mapHab = Object.fromEntries(habitaciones.map(h => [h.id, `Hab. ${h.numero}`]));
+
+    // Últimas 5 reservas
+    const tbody = document.getElementById('reservas-recientes');
+    const ultimas = [...reservas].reverse().slice(0, 5);
+    tbody.innerHTML = ultimas.length
+      ? ultimas.map(r => `<tr>
+          <td>${mapH[r.huesped] || '-'}</td>
+          <td>${mapHab[r.habitacion] || '-'}</td>
+          <td>${r.fecha_entrada}</td>
+          <td><span class="badge bg-${estadoBadge[r.estado] || 'dark'}">${r.estado}</span></td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="text-center text-muted">Sin reservas</td></tr>';
+
+    // Habitaciones disponibles
+    const disponibles = habitaciones.filter(h => h.disponible).slice(0, 5);
+    document.getElementById('hab-disponibles-lista').innerHTML = disponibles.length
+      ? disponibles.map(h => `<tr>
+          <td>${h.numero}</td>
+          <td><span class="badge bg-secondary">${h.tipo}</span></td>
+          <td>$${parseFloat(h.precio_noche).toLocaleString()}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="3" class="text-center text-muted">Sin disponibilidad</td></tr>';
+  }
+
+  cargarDashboard();
+</script>
+{% endblock %}

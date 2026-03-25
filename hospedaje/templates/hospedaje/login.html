@@ -1,0 +1,53 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Iniciar Sesión{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center" style="min-height: 70vh;">
+  <div class="col-md-5 col-lg-4">
+    <div class="card p-4 shadow-lg border-0" style="border-radius: 20px; background: white;">
+      <div class="text-center mb-4">
+        <h3 class="fw-bold mb-4 text-center">Iniciar Sesión</h3>
+      </div>
+      <form id="login-form">
+        <div class="mb-3">
+          <label class="form-label small fw-bold text-muted">USUARIO</label>
+          <input type="text" class="form-control" id="username" style="border-radius: 8px;" placeholder="Ingresa tu usuario" required>
+        </div>
+        <div class="mb-4">
+          <label class="form-label small fw-bold text-muted">CONTRASEÑA</label>
+          <input type="password" class="form-control" id="password" style="border-radius: 8px;" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn btn-dark w-100 py-2 fw-bold" style="border-radius: 8px;">ENTRAR</button>
+      </form>
+      <div class="mt-4 text-center">
+        <p class="mb-0 small text-muted">¿No tienes cuenta? <a href="/register/" class="text-decoration-none fw-bold" style="color: var(--secondary);">Regístrate</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch(API + '/login/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('username').value,
+        password: document.getElementById('password').value
+      })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('username', document.getElementById('username').value);
+      showToast('Bienvenido');
+      setTimeout(() => window.location.href = '/', 800);
+    } else {
+      showToast('Credenciales incorrectas', 'danger');
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,145 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Huéspedes{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4><i class="bi bi-people me-2"></i>Huéspedes</h4>
+  <button class="btn btn-dark btn-sm" onclick="abrirModal()"><i class="bi bi-plus-lg me-1"></i>Nuevo</button>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Nombre</th><th>DNI</th><th>Teléfono</th><th>Email</th><th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-huespedes"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="modalHuesped" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-titulo">Huésped</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="h-id">
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Nombre</label>
+            <input type="text" class="form-control" id="h-nombre" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Apellido</label>
+            <input type="text" class="form-control" id="h-apellido" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">DNI</label>
+            <input type="text" class="form-control" id="h-dni" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Teléfono</label>
+            <input type="text" class="form-control" id="h-telefono">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" id="h-email">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Dirección</label>
+            <input type="text" class="form-control" id="h-direccion">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-dark btn-sm" onclick="guardarHuesped()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const modal = new bootstrap.Modal(document.getElementById('modalHuesped'));
+
+  async function cargarHuespedes() {
+    const res = await fetch(API + '/huespedes/', { headers: authHeaders() });
+    const data = await res.json();
+    const tbody = document.getElementById('tabla-huespedes');
+    tbody.innerHTML = '';
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay huéspedes registrados.</td></tr>';
+      return;
+    }
+    data.forEach(h => {
+      tbody.innerHTML += `<tr>
+        <td>${h.nombre} ${h.apellido}</td>
+        <td>${h.dni}</td>
+        <td>${h.telefono || '-'}</td>
+        <td>${h.email || '-'}</td>
+        <td>
+          <button class="btn btn-outline-dark btn-sm me-1" onclick="editarHuesped(${h.id})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-outline-danger btn-sm" onclick="eliminarHuesped(${h.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`;
+    });
+  }
+
+  function abrirModal(h = null) {
+    document.getElementById('modal-titulo').textContent = h ? 'Editar Huésped' : 'Nuevo Huésped';
+    document.getElementById('h-id').value = h ? h.id : '';
+    document.getElementById('h-nombre').value = h ? h.nombre : '';
+    document.getElementById('h-apellido').value = h ? h.apellido : '';
+    document.getElementById('h-dni').value = h ? h.dni : '';
+    document.getElementById('h-telefono').value = h ? h.telefono : '';
+    document.getElementById('h-email').value = h ? h.email : '';
+    document.getElementById('h-direccion').value = h ? h.direccion : '';
+    modal.show();
+  }
+
+  async function editarHuesped(id) {
+    const res = await fetch(API + '/huespedes/' + id + '/', { headers: authHeaders() });
+    abrirModal(await res.json());
+  }
+
+  async function guardarHuesped() {
+    const id = document.getElementById('h-id').value;
+    const payload = {
+      nombre: document.getElementById('h-nombre').value,
+      apellido: document.getElementById('h-apellido').value,
+      dni: document.getElementById('h-dni').value,
+      telefono: document.getElementById('h-telefono').value,
+      email: document.getElementById('h-email').value,
+      direccion: document.getElementById('h-direccion').value
+    };
+    const url = id ? `${API}/huespedes/${id}/` : `${API}/huespedes/`;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(payload) });
+    if (res.ok) {
+      modal.hide();
+      showToast(id ? 'Huésped actualizado' : 'Huésped registrado');
+      cargarHuespedes();
+    } else {
+      const err = await res.json();
+      showToast(JSON.stringify(err), 'danger');
+    }
+  }
+
+  async function eliminarHuesped(id) {
+    if (!confirm('¿Eliminar este huésped?')) return;
+    const res = await fetch(`${API}/huespedes/${id}/`, { method: 'DELETE', headers: authHeaders() });
+    if (res.ok) { showToast('Huésped eliminado', 'warning'); cargarHuespedes(); }
+    else showToast('Error al eliminar', 'danger');
+  }
+
+  cargarHuespedes();
+</script>
+{% endblock %}

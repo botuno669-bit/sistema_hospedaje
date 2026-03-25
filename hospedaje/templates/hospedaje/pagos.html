@@ -1,0 +1,149 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Pagos{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4><i class="bi bi-credit-card me-2"></i>Pagos</h4>
+  <button class="btn btn-dark btn-sm" onclick="abrirModal()"><i class="bi bi-plus-lg me-1"></i>Registrar Pago</button>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead class="table-dark">
+        <tr><th>Reserva</th><th>Monto</th><th>Método</th><th>Fecha</th><th>Observación</th><th>Acciones</th></tr>
+      </thead>
+      <tbody id="tabla-pagos"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="modalPago" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-titulo">Pago</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="p-id">
+        <div class="mb-3">
+          <label class="form-label">Reserva</label>
+          <select class="form-select" id="p-reserva"></select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Monto ($)</label>
+          <input type="number" class="form-control" id="p-monto" step="0.01" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Método de pago</label>
+          <select class="form-select" id="p-metodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="tarjeta">Tarjeta</option>
+            <option value="transferencia">Transferencia</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Observación</label>
+          <input type="text" class="form-control" id="p-observacion">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-dark btn-sm" onclick="guardarPago()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const modal = new bootstrap.Modal(document.getElementById('modalPago'));
+  const metodoBadge = { efectivo: 'success', tarjeta: 'primary', transferencia: 'info' };
+
+  async function cargarPagos() {
+    const [pagos, reservas, huespedes] = await Promise.all([
+      fetch(API + '/pagos/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/reservas/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/huespedes/', { headers: authHeaders() }).then(r => r.json())
+    ]);
+    const mapH = Object.fromEntries(huespedes.map(h => [h.id, `${h.nombre} ${h.apellido}`]));
+    const mapR = Object.fromEntries(reservas.map(r => [r.id, `Reserva #${r.id} - ${mapH[r.huesped] || r.huesped}`]));
+    const tbody = document.getElementById('tabla-pagos');
+    tbody.innerHTML = '';
+    if (!pagos.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay pagos registrados.</td></tr>';
+      return;
+    }
+    pagos.forEach(p => {
+      const badge = metodoBadge[p.metodo] || 'dark';
+      const fecha = new Date(p.fecha).toLocaleDateString('es-CO');
+      tbody.innerHTML += `<tr>
+        <td>${mapR[p.reserva] || 'Reserva #' + p.reserva}</td>
+        <td class="fw-bold">$${parseFloat(p.monto).toLocaleString()}</td>
+        <td><span class="badge bg-${badge}">${p.metodo}</span></td>
+        <td>${fecha}</td>
+        <td>${p.observacion || '-'}</td>
+        <td>
+          <button class="btn btn-outline-dark btn-sm me-1" onclick="editarPago(${p.id})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-outline-danger btn-sm" onclick="eliminarPago(${p.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`;
+    });
+  }
+
+  async function abrirModal(p = null) {
+    document.getElementById('modal-titulo').textContent = p ? 'Editar Pago' : 'Registrar Pago';
+    document.getElementById('p-id').value = p ? p.id : '';
+    document.getElementById('p-monto').value = p ? p.monto : '';
+    document.getElementById('p-metodo').value = p ? p.metodo : 'efectivo';
+    document.getElementById('p-observacion').value = p ? p.observacion : '';
+
+    const [reservas, huespedes] = await Promise.all([
+      fetch(API + '/reservas/', { headers: authHeaders() }).then(r => r.json()),
+      fetch(API + '/huespedes/', { headers: authHeaders() }).then(r => r.json())
+    ]);
+    const mapH = Object.fromEntries(huespedes.map(h => [h.id, `${h.nombre} ${h.apellido}`]));
+    const sel = document.getElementById('p-reserva');
+    sel.innerHTML = reservas.map(r => `<option value="${r.id}" ${p && p.reserva == r.id ? 'selected' : ''}>Reserva #${r.id} - ${mapH[r.huesped] || r.huesped} (${r.fecha_entrada})</option>`).join('');
+    modal.show();
+  }
+
+  async function editarPago(id) {
+    const res = await fetch(API + '/pagos/' + id + '/', { headers: authHeaders() });
+    abrirModal(await res.json());
+  }
+
+  async function guardarPago() {
+    const id = document.getElementById('p-id').value;
+    const payload = {
+      reserva: document.getElementById('p-reserva').value,
+      monto: document.getElementById('p-monto').value,
+      metodo: document.getElementById('p-metodo').value,
+      observacion: document.getElementById('p-observacion').value
+    };
+    const url = id ? `${API}/pagos/${id}/` : `${API}/pagos/`;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(payload) });
+    if (res.ok) {
+      modal.hide();
+      showToast(id ? 'Pago actualizado' : 'Pago registrado');
+      cargarPagos();
+    } else {
+      const err = await res.json();
+      showToast(JSON.stringify(err), 'danger');
+    }
+  }
+
+  async function eliminarPago(id) {
+    if (!confirm('¿Eliminar este pago?')) return;
+    const res = await fetch(`${API}/pagos/${id}/`, { method: 'DELETE', headers: authHeaders() });
+    if (res.ok) { showToast('Pago eliminado', 'warning'); cargarPagos(); }
+    else showToast('Error al eliminar', 'danger');
+  }
+
+  cargarPagos();
+</script>
+{% endblock %}

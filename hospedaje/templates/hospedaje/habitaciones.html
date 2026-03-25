@@ -1,0 +1,139 @@
+{% extends 'hospedaje/base.html' %}
+{% block title %}Habitaciones{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4><i class="bi bi-door-open me-2"></i>Habitaciones</h4>
+  <button class="btn btn-dark btn-sm" onclick="abrirModal()"><i class="bi bi-plus-lg me-1"></i>Nueva</button>
+</div>
+
+<div class="row g-3" id="lista-habitaciones"></div>
+
+<!-- Modal -->
+<div class="modal fade" id="modalHabitacion" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-titulo">Habitación</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="hab-id">
+        <div class="mb-3">
+          <label class="form-label">Número</label>
+          <input type="text" class="form-control" id="hab-numero" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Tipo</label>
+          <select class="form-select" id="hab-tipo">
+            <option value="simple">Simple</option>
+            <option value="doble">Doble</option>
+            <option value="suite">Suite</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Precio por noche ($)</label>
+          <input type="number" class="form-control" id="hab-precio" step="0.01" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Descripción</label>
+          <textarea class="form-control" id="hab-descripcion" rows="2"></textarea>
+        </div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" id="hab-disponible" checked>
+          <label class="form-check-label">Disponible</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-dark btn-sm" onclick="guardarHabitacion()">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const modal = new bootstrap.Modal(document.getElementById('modalHabitacion'));
+
+  async function cargarHabitaciones() {
+    const res = await fetch(API + '/habitaciones/', { headers: authHeaders() });
+    const data = await res.json();
+    const cont = document.getElementById('lista-habitaciones');
+    cont.innerHTML = '';
+    data.forEach(h => {
+      const tipoBadge = h.tipo.toLowerCase();
+      cont.innerHTML += `
+        <div class="col-md-4">
+          <div class="card h-100 border-0">
+            <div class="card-body p-4">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="badge badge-${tipoBadge}">${h.tipo}</span>
+                <span class="small fw-bold ${h.disponible ? 'text-success' : 'text-secondary'}">
+                  <i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i> ${h.disponible ? 'DISPONIBLE' : 'OCUPADA'}
+                </span>
+              </div>
+              <h5 class="fw-bold mb-1">Habitación ${h.numero}</h5>
+              <p class="text-muted small mb-3" style="min-height: 40px;">${h.descripcion || 'Sin descripción adicional.'}</p>
+              <h5 class="fw-bold mb-0" style="color: var(--primary);">$${parseFloat(h.precio_noche).toLocaleString()} <small class="text-muted fw-normal" style="font-size: 0.75rem;">/ noche</small></h5>
+            </div>
+            <div class="card-footer bg-transparent border-0 p-4 pt-0 d-flex gap-2">
+              <button class="btn btn-dark btn-sm flex-fill fw-bold" onclick="editarHabitacion(${h.id})">EDITAR</button>
+              <button class="btn btn-outline-secondary btn-sm flex-fill fw-bold" onclick="eliminarHabitacion(${h.id})">BORRAR</button>
+            </div>
+          </div>
+        </div>`;
+    });
+    if (!data.length) cont.innerHTML = '<div class="col"><p class="text-muted">No hay habitaciones registradas.</p></div>';
+  }
+
+  function abrirModal(h = null) {
+    document.getElementById('modal-titulo').textContent = h ? 'Editar Habitación' : 'Nueva Habitación';
+    document.getElementById('hab-id').value = h ? h.id : '';
+    document.getElementById('hab-numero').value = h ? h.numero : '';
+    document.getElementById('hab-tipo').value = h ? h.tipo : 'simple';
+    document.getElementById('hab-precio').value = h ? h.precio_noche : '';
+    document.getElementById('hab-descripcion').value = h ? h.descripcion : '';
+    document.getElementById('hab-disponible').checked = h ? h.disponible : true;
+    modal.show();
+  }
+
+  async function editarHabitacion(id) {
+    const res = await fetch(API + '/habitaciones/' + id + '/', { headers: authHeaders() });
+    const h = await res.json();
+    abrirModal(h);
+  }
+
+  async function guardarHabitacion() {
+    const id = document.getElementById('hab-id').value;
+    const payload = {
+      numero: document.getElementById('hab-numero').value,
+      tipo: document.getElementById('hab-tipo').value,
+      precio_noche: document.getElementById('hab-precio').value,
+      descripcion: document.getElementById('hab-descripcion').value,
+      disponible: document.getElementById('hab-disponible').checked
+    };
+    const url = id ? `${API}/habitaciones/${id}/` : `${API}/habitaciones/`;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(payload) });
+    if (res.ok) {
+      modal.hide();
+      showToast(id ? 'Habitación actualizada' : 'Habitación creada');
+      cargarHabitaciones();
+    } else {
+      const err = await res.json();
+      showToast(JSON.stringify(err), 'danger');
+    }
+  }
+
+  async function eliminarHabitacion(id) {
+    if (!confirm('¿Eliminar esta habitación?')) return;
+    const res = await fetch(`${API}/habitaciones/${id}/`, { method: 'DELETE', headers: authHeaders() });
+    if (res.ok) { showToast('Habitación eliminada', 'warning'); cargarHabitaciones(); }
+    else showToast('Error al eliminar', 'danger');
+  }
+
+  cargarHabitaciones();
+</script>
+{% endblock %}
